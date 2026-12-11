@@ -1,34 +1,43 @@
 import os
 import json
+import math
 import joblib
 import pandas as pd
 
 # 1. إنشاء مجلد public الخاص بالنشر
 os.makedirs('public', exist_ok=True)
 
-# 2. قراءة الموديل والبيانات لحساب إحصائيات السوق الحقيقية من الداتا
+# 2. قراءة الموديل والبيانات النظيفة مع حماية ضد قيم NaN
 model_data = joblib.load('agadir_price_model.pkl')
-df = pd.read_csv('data/processed/agadir_houses.csv')
+df = pd.read_csv('data/processed/agadir_houses.csv').dropna(subset=['price_mad', 'surface_m2'])
+df = df[df['surface_m2'] > 0]
 df['price_per_m2'] = df['price_mad'] / df['surface_m2']
 
 neighborhood_stats = (
     df.groupby('neighborhood')['price_per_m2']
     .mean()
+    .dropna()
     .round(0)
     .sort_values(ascending=False)
     .to_dict()
 )
 
+clean_weights = [
+    0.0 if (w is None or math.isnan(float(w)) or math.isinf(float(w))) else float(w)
+    for w in model_data['weights']
+]
+city_avg = float(df['price_per_m2'].mean()) if len(df) > 0 else 0.0
+
 export_data = {
-    'weights': model_data['weights'].tolist(),
-    'feature_columns': model_data['feature_columns'],
-    'neighborhood_stats': neighborhood_stats,
-    'city_avg_m2': round(float(df['price_per_m2'].mean()), 0),
+    'weights': clean_weights,
+    'feature_columns': list(model_data['feature_columns']),
+    'neighborhood_stats': {str(k): float(v) for k, v in neighborhood_stats.items()},
+    'city_avg_m2': 0.0 if math.isnan(city_avg) else round(city_avg, 0),
     'total_listings': int(len(df))
 }
 
 with open('public/model_weights.json', 'w', encoding='utf-8') as f:
-    json.dump(export_data, f, indent=2, ensure_ascii=False)
+    json.dump(export_data, f, indent=2, ensure_ascii=False, allow_nan=False)
 
 # 3. إنشاء واجهة index.html مع Dashboard & Charts
 html_content = """<!DOCTYPE html>
@@ -65,14 +74,13 @@ html_content = """<!DOCTYPE html>
   .check-item input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
   button { width: 100%; margin-top: 24px; padding: 14px; background: linear-gradient(135deg, var(--accent), var(--primary)); color: white; border: none; border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s; }
   button:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(0, 102, 255, 0.3); }
-  
+
   .result-box { display: none; margin-top: 24px; padding: 22px; background: #F0F9FF; border: 1.5px solid var(--cyan); border-radius: 12px; text-align: center; }
   .result-label { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: #0369A1; font-weight: 700; }
   .result-price { font-size: 34px; font-weight: 800; color: var(--primary); margin: 8px 0 6px; }
   .result-sub { font-size: 14px; color: #334155; font-weight: 500; }
   .comparison-pill { display: inline-block; margin-top: 10px; padding: 5px 14px; border-radius: 20px; font-size: 13px; font-weight: 600; background: #E0F2FE; color: #0369A1; }
 
-  /* Dashboard Section */
   .dashboard { padding: 28px 32px; }
   .dash-title { font-size: 18px; font-weight: 700; color: var(--primary); margin: 0 0 6px; }
   .dash-sub { font-size: 13px; color: var(--muted); margin: 0 0 20px; }
@@ -104,9 +112,9 @@ html_content = """<!DOCTYPE html>
   <div class="header">
     <div>
       <h1>Agadir House Price Predictor</h1>
-      <p>AI Real Estate Valuation & Market Analytics</p>
+      <p>AI Real Estate Valuation • Live Agadir Market Data</p>
     </div>
-    <span class="badge">R² Accuracy: 89.52%</span>
+    <span class="badge" id="listingsBadge">Live Market Dataset</span>
   </div>
   <div class="form-body">
     <form id="predictForm">
@@ -114,206 +122,4 @@ html_content = """<!DOCTYPE html>
         <div class="field">
           <label>Neighborhood (الحي)</label>
           <select id="neighborhood">
-            <option value="Agadir Bay">Agadir Bay</option>
-            <option value="Founty">Founty</option>
-            <option value="Haut Founty">Haut Founty</option>
-            <option value="Cité Suisse">Cité Suisse</option>
-            <option value="Charaf">Charaf</option>
-            <option value="Talborjt">Talborjt</option>
-            <option value="Dakhla">Dakhla</option>
-            <option value="Bensergao">Bensergao</option>
-            <option value="Al Wifaq">Al Wifaq</option>
-            <option value="Hay Mohammadi" selected>Hay Mohammadi</option>
-            <option value="Tilila">Tilila</option>
-            <option value="Anza">Anza</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>Property Type (نوع العقار)</label>
-          <select id="property_type">
-            <option value="Apartment" selected>Apartment (شقة)</option>
-            <option value="House">House (منزل)</option>
-            <option value="Villa">Villa (فيلا)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>Surface (m²)</label>
-          <input type="number" id="surface_m2" value="90" min="20" max="2000" required>
-        </div>
-        <div class="field">
-          <label>Condition (الحالة)</label>
-          <select id="condition">
-            <option value="New">New (جديد)</option>
-            <option value="Renovated">Renovated (مصلوح)</option>
-            <option value="Good" selected>Good (مزيان)</option>
-            <option value="Needs Renovation">Needs Renovation (خاصو إصلاح)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>Bedrooms (الغرف)</label>
-          <input type="number" id="bedrooms" value="2" min="0" max="15" required>
-        </div>
-        <div class="field">
-          <label>Bathrooms (الحمامات)</label>
-          <input type="number" id="bathrooms" value="1" min="1" max="10" required>
-        </div>
-        <div class="field">
-          <label>Floor (الطابق - 0 للأرضي/فيلا)</label>
-          <input type="number" id="floor" value="2" min="0" max="20" required>
-        </div>
-      </div>
-
-      <div class="checkboxes">
-        <label class="check-item"><input type="checkbox" id="garage" checked> Garage</label>
-        <label class="check-item"><input type="checkbox" id="elevator" checked> Elevator</label>
-        <label class="check-item"><input type="checkbox" id="furnished"> Furnished</label>
-        <label class="check-item"><input type="checkbox" id="terrace" checked> Terrace</label>
-      </div>
-
-      <button type="submit">Calculate Estimated Price</button>
-    </form>
-
-    <div class="result-box" id="resultBox">
-      <div class="result-label">Estimated Market Value</div>
-      <div class="result-price" id="priceOutput">0 MAD</div>
-      <div class="result-sub" id="pricePerM2Output">0 MAD / m²</div>
-      <div class="comparison-pill" id="comparisonOutput"></div>
-    </div>
-  </div>
-</div>
-
-<div class="container">
-  <div class="dashboard">
-    <h2 class="dash-title">Agadir Market Overview (Average MAD / m²)</h2>
-    <p class="dash-sub">Comparison across 12 Agadir neighborhoods based on dataset averages</p>
-
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-title">City Average</div>
-        <div class="kpi-val" id="kpiCityAvg">-</div>
-        <div class="kpi-foot">Across 12 Zones</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-title">Highest Zone</div>
-        <div class="kpi-val" id="kpiTopPrice">-</div>
-        <div class="kpi-foot" id="kpiTopName">-</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-title">Most Affordable</div>
-        <div class="kpi-val" id="kpiLowPrice">-</div>
-        <div class="kpi-foot" id="kpiLowName">-</div>
-      </div>
-    </div>
-
-    <div class="chart-list" id="chartContainer"></div>
-  </div>
-</div>
-
-<script>
-let modelData = null;
-
-function renderDashboard(selectedNeighborhood = 'Hay Mohammadi', userPriceM2 = null) {
-  if (!modelData || !modelData.neighborhood_stats) return;
-
-  const stats = modelData.neighborhood_stats;
-  const entries = Object.entries(stats);
-  const maxVal = Math.max(...entries.map(e => e[1]), userPriceM2 || 0);
-
-  // KPIs
-  document.getElementById('kpiCityAvg').textContent = Math.round(modelData.city_avg_m2).toLocaleString('en-US') + ' MAD';
-  document.getElementById('kpiTopName').textContent = entries[0][0];
-  document.getElementById('kpiTopPrice').textContent = Math.round(entries[0][1]).toLocaleString('en-US') + ' MAD';
-  const last = entries[entries.length - 1];
-  document.getElementById('kpiLowName').textContent = last[0];
-  document.getElementById('kpiLowPrice').textContent = Math.round(last[1]).toLocaleString('en-US') + ' MAD';
-
-  // Bar Chart
-  const container = document.getElementById('chartContainer');
-  container.innerHTML = '';
-
-  if (userPriceM2 !== null) {
-    const pct = Math.min(100, (userPriceM2 / maxVal) * 100);
-    container.innerHTML += `
-      <div class="bar-row active">
-        <div class="bar-label">★ Your Property</div>
-        <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
-        <div class="bar-val">${Math.round(userPriceM2).toLocaleString('en-US')} MAD</div>
-      </div>`;
-  }
-
-  entries.forEach(([name, avgM2]) => {
-    const pct = Math.min(100, (avgM2 / maxVal) * 100);
-    const isSelected = name === selectedNeighborhood;
-    container.innerHTML += `
-      <div class="bar-row ${isSelected ? 'active' : ''}">
-        <div class="bar-label">${name}</div>
-        <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
-        <div class="bar-val">${Math.round(avgM2).toLocaleString('en-US')} MAD</div>
-      </div>`;
-  });
-}
-
-fetch('model_weights.json')
-  .then(res => res.json())
-  .then(data => {
-    modelData = data;
-    renderDashboard();
-  });
-
-document.getElementById('neighborhood').addEventListener('change', (e) => {
-  renderDashboard(e.target.value);
-});
-
-document.getElementById('predictForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  if (!modelData) return alert('Model is still loading...');
-
-  const selectedNeighborhood = document.getElementById('neighborhood').value;
-  const inputs = {
-    surface_m2: parseFloat(document.getElementById('surface_m2').value),
-    bedrooms: parseInt(document.getElementById('bedrooms').value),
-    bathrooms: parseInt(document.getElementById('bathrooms').value),
-    floor: parseInt(document.getElementById('floor').value),
-    garage: document.getElementById('garage').checked ? 1 : 0,
-    elevator: document.getElementById('elevator').checked ? 1 : 0,
-    furnished: document.getElementById('furnished').checked ? 1 : 0,
-    terrace: document.getElementById('terrace').checked ? 1 : 0,
-    ['neighborhood_' + selectedNeighborhood]: 1,
-    ['property_type_' + document.getElementById('property_type').value]: 1,
-    ['condition_' + document.getElementById('condition').value]: 1
-  };
-
-  let predictedPrice = modelData.weights[0];
-  modelData.feature_columns.forEach((col, idx) => {
-    const val = inputs[col] || 0;
-    predictedPrice += val * modelData.weights[idx + 1];
-  });
-
-  predictedPrice = Math.max(0, predictedPrice);
-  const priceM2 = predictedPrice / inputs.surface_m2;
-  const formattedPrice = Math.round(predictedPrice).toLocaleString('en-US') + ' MAD';
-  const formattedM2 = Math.round(priceM2).toLocaleString('en-US') + ' MAD / m²';
-
-  document.getElementById('priceOutput').textContent = formattedPrice;
-  document.getElementById('pricePerM2Output').textContent = 'Average: ' + formattedM2;
-
-  const zoneAvg = modelData.neighborhood_stats[selectedNeighborhood];
-  if (zoneAvg) {
-    const diffPct = (((priceM2 - zoneAvg) / zoneAvg) * 100).toFixed(1);
-    const sign = diffPct >= 0 ? '+' : '';
-    document.getElementById('comparisonOutput').textContent =
-      `${sign}${diffPct}% vs ${selectedNeighborhood} average (${Math.round(zoneAvg).toLocaleString('en-US')} MAD/m²)`;
-  }
-
-  document.getElementById('resultBox').style.display = 'block';
-  renderDashboard(selectedNeighborhood, priceM2);
-});
-</script>
-</body>
-</html>
-"""
-
-with open('public/index.html', 'w', encoding='utf-8') as f:
-    f.write(html_content)
-
-print("✅ تم تحديث 'public/' بنجاح وإضافة Market Dashboard & Charts!")
+            <option value="Agadir Bay">
