@@ -39,10 +39,10 @@ X_train_b = np.c_[np.ones((len(X_train), 1), dtype=np.float64), X_train]
 X_test_b = np.c_[np.ones((len(X_test), 1), dtype=np.float64), X_test]
 
 # 4. تدريب الموديل (Ridge Regression باستعمال NumPy)
-alpha = 1.0
+alpha = 10.0
 I = np.eye(X_train_b.shape[1], dtype=np.float64)
 I[0, 0] = 0
-weights = np.linalg.solve(X_train_b.T @ X_train_b + alpha * I, X_train_b.T @ y_train)
+weights, _, _, _ = np.linalg.lstsq(X_train_b.T @ X_train_b + alpha * I, X_train_b.T @ y_train, rcond=None)
 
 # 5. التنبؤ وتقييم الدقة
 y_pred = X_test_b @ weights
