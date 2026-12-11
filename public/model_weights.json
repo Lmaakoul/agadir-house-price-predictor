@@ -42,7 +42,7 @@
     "neighborhood_Anza",
     "neighborhood_Bensergao",
     "neighborhood_Charaf",
-    "neighborhood_Cit\u00e9 Suisse",
+    "neighborhood_Cité Suisse",
     "neighborhood_Dakhla",
     "neighborhood_Founty",
     "neighborhood_Haut Founty",
@@ -55,5 +55,21 @@
     "condition_Good",
     "condition_Needs renovation",
     "condition_New"
-  ]
+  ],
+  "neighborhood_stats": {
+    "Agadir Bay": 15140.0,
+    "Founty": 13920.0,
+    "Haut Founty": 13324.0,
+    "Cité Suisse": 10946.0,
+    "Charaf": 8761.0,
+    "Talborjt": 8582.0,
+    "Dakhla": 8276.0,
+    "Bensergao": 8041.0,
+    "Al Wifaq": 7988.0,
+    "Hay Mohammadi": 7582.0,
+    "Tilila": 7261.0,
+    "Anza": 6868.0
+  },
+  "city_avg_m2": 9432.0,
+  "total_listings": 300
 }
