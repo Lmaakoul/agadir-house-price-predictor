@@ -21,6 +21,6 @@
     "terrace"
   ],
   "neighborhood_stats": {},
-  "city_avg_m2": NaN,
+  "city_avg_m2": 0.0,
   "total_listings": 0
 }
